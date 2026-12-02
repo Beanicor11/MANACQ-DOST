@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JeepNear Admin Dashboard – Bacolod City</title>
+  <link rel="stylesheet" href="css/admin.css" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+</head>
+<body>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <h2>JeepNear Admin</h2>
+        <span id="mode-badge">Bacolod Pilot</span>
+      </div>
+      <button class="nav-btn active" data-section="overview">Live Map &amp; Overview</button>
+      <button class="nav-btn" data-section="users">User Account Monitor</button>
+      <button class="nav-btn" data-section="units">Units &amp; Drivers</button>
+      <button class="nav-btn" data-section="routes">Routes &amp; Stops</button>
+      <div style="margin-top:auto;padding-top:16px;">
+        <button id="sign-out-btn" class="btn btn-secondary w-full">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="topbar">
+        <div>
+          <h1 style="margin:0;font-size:22px;">JeepNear Operations Center</h1>
+          <span style="color:var(--muted);font-size:13px;">Bacolod City Real-Time GPS &amp; Account Monitoring</span>
+        </div>
+        <button id="refresh-btn" class="btn btn-primary">Refresh Telemetry</button>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="card">
+          <div class="kpi-label">Registered Accounts</div>
+          <div class="kpi-value" id="kpi-users">0</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">No. of Driver Accounts</div>
+          <div class="kpi-value" id="kpi-drivers">0</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">No. of Commuter Accounts</div>
+          <div class="kpi-value" id="kpi-waiting">0</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">Active Bacolod Routes</div>
+          <div class="kpi-value" id="kpi-routes">0</div>
+        </div>
+      </div>
+
+      <!-- 1. Overview & Live Map -->
+      <section id="section-overview" class="section-panel active">
+        <div class="card">
+          <div class="topbar" style="margin-bottom:12px;">
+            <h3 style="margin:0;">Live Fleet &amp; Waiting Commuters Map (Bacolod – Talisay – Silay)</h3>
+            <div class="toolbar" style="margin-bottom:0;">
+              <select id="admin-route-filter">
+                <option value="all">All Routes</option>
+              </select>
+              <select id="admin-map-style">
+                <option value="osm">OSM</option>
+                <option value="streets">Streets</option>
+                <option value="satellite">Satellite &amp; Places</option>
+              </select>
+            </div>
+          </div>
+          <div id="admin-map"></div>
+        </div>
+      </section>
+
+      <!-- 2. User Account Monitoring -->
+      <section id="section-users" class="section-panel">
+        <div class="card">
+          <h3 style="margin-top:0;">User Account Monitoring</h3>
+          <div class="toolbar">
+            <input id="user-search" type="search" placeholder="Search name or email..." />
+            <select id="user-role-filter">
+              <option value="all">All Roles</option>
+              <option value="commuter">Commuters</option>
+              <option value="driver">Drivers</option>
+              <option value="admin">Administrators</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Last Seen</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Jeepney Units & Drivers -->
+      <section id="section-units" class="section-panel">
+        <div class="card" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;">Register Jeepney Unit</h3>
+          <form id="add-unit-form" class="toolbar">
+            <input id="unit-body" type="text" placeholder="Body # (e.g. JN-110)" required />
+            <input id="unit-plate" type="text" placeholder="Plate # (e.g. FWE-991)" required />
+            <select id="unit-route" required></select>
+            <select id="unit-driver"></select>
+            <button class="btn btn-primary" type="submit">Add Unit</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Managed Jeepney Units</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Body #</th>
+                  <th>Plate #</th>
+                  <th>Assigned Route</th>
+                  <th>Assigned Driver</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="units-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Routes & Designated Stops -->
+      <section id="section-routes" class="section-panel">
+        <div class="card" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;">Add Route</h3>
+          <form id="add-route-form" class="toolbar">
+            <input id="route-code" type="text" placeholder="Code (e.g. EROR-LIB)" required />
+            <input id="route-name" type="text" placeholder="Route Name" required />
+            <input id="route-origin" type="text" placeholder="Origin" required />
+            <input id="route-dest" type="text" placeholder="Destination" required />
+            <input id="route-color" type="color" value="#0F766E" style="width:48px;padding:4px;" />
+            <button class="btn btn-primary" type="submit">Add Route</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="margin-top:0;">Bacolod, Talisay &amp; Silay Routes &amp; Designated Stops</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Route Name</th>
+                  <th>Origin</th>
+                  <th>Destination</th>
+                  <th>Designated Stops</th>
+                </tr>
+              </thead>
+              <tbody id="routes-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/admin-portal.js"></script>
+</body>
+</html>
