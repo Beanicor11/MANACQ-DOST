@@ -13,6 +13,8 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> {
+  bool _waitingForLoginExit = false;
+
   @override
   void initState() {
     super.initState();
@@ -30,10 +32,21 @@ class _AuthGateState extends State<AuthGate> {
     return ListenableBuilder(
       listenable: repo,
       builder: (context, _) {
-        if (repo.isAuthenticated) {
+        if (repo.isAuthenticated && !_waitingForLoginExit) {
           return const AppRoleGate();
         }
-        return const LoginScreen();
+        return LoginScreen(
+          onStartExitAnimation: () {
+            if (mounted && !_waitingForLoginExit) {
+              setState(() => _waitingForLoginExit = true);
+            }
+          },
+          onExitAnimationComplete: () {
+            if (mounted && _waitingForLoginExit) {
+              setState(() => _waitingForLoginExit = false);
+            }
+          },
+        );
       },
     );
   }

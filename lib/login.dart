@@ -7,14 +7,21 @@ import 'package:jeepnear/theme/app_colors.dart';
 enum _AuthFormMode { signIn, registerCommuter, requestDriver }
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+    this.onStartExitAnimation,
+    this.onExitAnimationComplete,
+  });
+
+  final VoidCallback? onStartExitAnimation;
+  final VoidCallback? onExitAnimationComplete;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
@@ -32,23 +39,34 @@ class _LoginScreenState extends State<LoginScreen>
   bool _obscurePassword = true;
   bool _acceptedTerms = false;
   bool _showBannerText = false;
-  late final AnimationController _bannerController;
+  bool _isExiting = false;
+  late final AnimationController _arriveController;
+  late final AnimationController _exitController;
   String _errorMessage = '';
   String _successMessage = '';
 
   @override
   void initState() {
     super.initState();
-    _bannerController = AnimationController(
+    _arriveController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 850),
+      duration: const Duration(seconds: 5),
     );
-    _bannerController.addStatusListener((status) {
+    _exitController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
+    _arriveController.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
         setState(() => _showBannerText = true);
       }
     });
-    _bannerController.forward();
+    _exitController.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        widget.onExitAnimationComplete?.call();
+      }
+    });
+    _arriveController.forward();
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await JeepNearRepository.instance.ensureRoutesLoaded();
@@ -62,7 +80,8 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   void dispose() {
-    _bannerController.dispose();
+    _arriveController.dispose();
+    _exitController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -75,7 +94,22 @@ class _LoginScreenState extends State<LoginScreen>
     super.dispose();
   }
 
+  void _playExitAndComplete() {
+    if (!mounted || _isExiting) return;
+    setState(() => _isExiting = true);
+    _arriveController.stop();
+    _exitController.forward(from: 0);
+  }
+
+  void _signInDemo(String role) {
+    if (_isExiting) return;
+    widget.onStartExitAnimation?.call();
+    JeepNearRepository.instance.signInDemoRole(role);
+    _playExitAndComplete();
+  }
+
   Future<void> _submit() async {
+    if (_isExiting) return;
     final repo = JeepNearRepository.instance;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
@@ -143,17 +177,27 @@ class _LoginScreenState extends State<LoginScreen>
       return;
     }
 
-    final err = _mode == _AuthFormMode.registerCommuter
-        ? await repo.registerCommuter(
-            fullName: _nameController.text,
-            email: email,
-            password: password,
-            phone: _phoneController.text,
-          )
-        : await repo.signIn(email: email, password: password);
+    widget.onStartExitAnimation?.call();
+    String? err;
+    try {
+      err = _mode == _AuthFormMode.registerCommuter
+          ? await repo.registerCommuter(
+              fullName: _nameController.text,
+              email: email,
+              password: password,
+              phone: _phoneController.text,
+            )
+          : await repo.signIn(email: email, password: password);
+    } catch (e) {
+      err = e.toString();
+    }
 
-    if (err != null && mounted) {
-      setState(() => _errorMessage = err);
+    if (!mounted) return;
+    if (err != null) {
+      widget.onExitAnimationComplete?.call();
+      setState(() => _errorMessage = err!);
+    } else {
+      _playExitAndComplete();
     }
   }
 
@@ -228,41 +272,64 @@ class _LoginScreenState extends State<LoginScreen>
         break;
     }
 
+    final screenWidth = MediaQuery.sizeOf(context).width;
+
     return Scaffold(
-      backgroundColor: c.scaffold,
-      body: SafeArea(
-        child: Center(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xFF1D64E8), AppColors.primaryDark],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [AppColors.primary, AppColors.primaryDark],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                      ),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Column(
                         children: [
                           AnimatedBuilder(
-                            animation: _bannerController,
+                            animation: Listenable.merge([
+                              _arriveController,
+                              _exitController,
+                            ]),
                             builder: (context, child) {
-                              final t = Curves.easeOutCubic.transform(
-                                _bannerController.value,
-                              );
-                              final dx = (1.0 - t) * -220.0;
-                              final dy =
-                                  (1.0 - t) *
-                                  math.sin(_bannerController.value * 10 * math.pi) *
-                                  1.8;
+                              double dx;
+                              double dy;
+                              if (_isExiting) {
+                                final tExit = Curves.easeInCubic.transform(
+                                  _exitController.value,
+                                );
+                                dx = tExit * (screenWidth * 0.5 + 120.0);
+                                dy =
+                                    math.sin(
+                                      _exitController.value * 10 * math.pi,
+                                    ) *
+                                    2.2;
+                              } else {
+                                final tArrive = Curves.easeOutCubic.transform(
+                                  _arriveController.value,
+                                );
+                                dx =
+                                    (1.0 - tArrive) *
+                                    -(screenWidth * 0.5 + 90.0);
+                                dy =
+                                    (1.0 - tArrive) *
+                                    math.sin(
+                                      _arriveController.value * 24 * math.pi,
+                                    ) *
+                                    2.0;
+                              }
                               return Transform.translate(
                                 offset: Offset(dx, dy),
                                 child: child,
@@ -270,21 +337,21 @@ class _LoginScreenState extends State<LoginScreen>
                             },
                             child: Image.asset(
                               'assets/images/jeepney_icon.png',
-                              width: 110,
-                              height: 54,
+                              width: 118,
+                              height: 58,
                               fit: BoxFit.contain,
                             ),
                           ),
                           const SizedBox(height: 12),
                           AnimatedOpacity(
                             opacity: _showBannerText ? 1.0 : 0.0,
-                            duration: const Duration(milliseconds: 300),
+                            duration: const Duration(milliseconds: 350),
                             child: Column(
                               children: [
                                 RichText(
                                   text: const TextSpan(
                                     style: TextStyle(
-                                      fontSize: 28,
+                                      fontSize: 30,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: 0.3,
                                     ),
@@ -307,7 +374,7 @@ class _LoginScreenState extends State<LoginScreen>
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: Colors.white70,
-                                    fontSize: 13,
+                                    fontSize: 13.5,
                                   ),
                                 ),
                               ],
@@ -316,8 +383,7 @@ class _LoginScreenState extends State<LoginScreen>
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.all(22),
                     decoration: AppColors.card(context: context, radius: 20),
@@ -570,8 +636,10 @@ class _LoginScreenState extends State<LoginScreen>
                             style: FilledButton.styleFrom(
                               shape: const StadiumBorder(),
                             ),
-                            onPressed: repo.isLoading ? null : _submit,
-                            child: repo.isLoading
+                            onPressed: (repo.isLoading || _isExiting)
+                                ? null
+                                : _submit,
+                            child: (repo.isLoading || _isExiting)
                                 ? const SizedBox(
                                     width: 20,
                                     height: 20,
@@ -695,7 +763,9 @@ class _LoginScreenState extends State<LoginScreen>
                                   size: 18,
                                 ),
                                 label: const Text('Commuter'),
-                                onPressed: () => repo.signInDemoRole('commuter'),
+                                onPressed: _isExiting
+                                    ? null
+                                    : () => _signInDemo('commuter'),
                               ),
                               ActionChip(
                                 avatar: const Icon(
@@ -703,7 +773,9 @@ class _LoginScreenState extends State<LoginScreen>
                                   size: 18,
                                 ),
                                 label: const Text('Driver'),
-                                onPressed: () => repo.signInDemoRole('driver'),
+                                onPressed: _isExiting
+                                    ? null
+                                    : () => _signInDemo('driver'),
                               ),
                               ActionChip(
                                 avatar: const Icon(
@@ -711,7 +783,9 @@ class _LoginScreenState extends State<LoginScreen>
                                   size: 18,
                                 ),
                                 label: const Text('Admin Notice'),
-                                onPressed: () => repo.signInDemoRole('admin'),
+                                onPressed: _isExiting
+                                    ? null
+                                    : () => _signInDemo('admin'),
                               ),
                             ],
                           ),
@@ -725,6 +799,7 @@ class _LoginScreenState extends State<LoginScreen>
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }
