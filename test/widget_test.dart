@@ -81,7 +81,8 @@ void main() {
 
     expect(find.text('Sign In to JeepNear'), findsOneWidget);
     expect(find.text('Create Commuter Account'), findsOneWidget);
-    expect(find.text('Request Driver Account (Admin Approval)'), findsOneWidget);
+    expect(find.text('Request Driver Account'), findsOneWidget);
+    expect(find.text('or'), findsOneWidget);
     expect(find.text('Commuter'), findsOneWidget);
     expect(find.text('Driver'), findsOneWidget);
     expect(find.text('Admin Notice'), findsOneWidget);

@@ -436,6 +436,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                           const SizedBox(height: 18),
                           FilledButton(
+                            style: FilledButton.styleFrom(
+                              shape: const StadiumBorder(),
+                            ),
                             onPressed: repo.isLoading ? null : _submit,
                             child: repo.isLoading
                                 ? const SizedBox(
@@ -448,21 +451,63 @@ class _LoginScreenState extends State<LoginScreen> {
                                   )
                                 : Text(primaryLabel),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 14),
                           if (_mode == _AuthFormMode.signIn) ...[
+                            Row(
+                              children: [
+                                Expanded(child: Divider(color: c.border)),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: Text(
+                                    'or',
+                                    style: TextStyle(
+                                      color: c.textMuted,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(child: Divider(color: c.border)),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
                             OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: const BorderSide(
+                                  color: AppColors.primary,
+                                ),
+                                minimumSize: const Size(0, 46),
+                                shape: const StadiumBorder(),
+                              ),
                               onPressed: () =>
                                   _switchMode(_AuthFormMode.registerCommuter),
                               icon: const Icon(Icons.person_add_alt_1_rounded),
                               label: const Text('Create Commuter Account'),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 10),
                             OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFFB45309),
+                                side: const BorderSide(
+                                  color: Color(0xFFD97706),
+                                ),
+                                minimumSize: const Size(0, 46),
+                                shape: const StadiumBorder(),
+                              ),
                               onPressed: () =>
                                   _switchMode(_AuthFormMode.requestDriver),
                               icon: const Icon(Icons.badge_outlined),
-                              label: const Text(
-                                'Request Driver Account (Admin Approval)',
+                              label: const Text('Request Driver Account'),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '*Subject to admin approval',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: c.textMuted,
+                                fontSize: 11.5,
                               ),
                             ),
                           ] else
