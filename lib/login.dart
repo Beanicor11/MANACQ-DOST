@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:jeepnear/services/jeepnear_repository.dart';
 import 'package:jeepnear/supabase_config.dart';
@@ -12,7 +13,8 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen>
+    with SingleTickerProviderStateMixin {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
@@ -29,12 +31,25 @@ class _LoginScreenState extends State<LoginScreen> {
   _AuthFormMode _mode = _AuthFormMode.signIn;
   bool _obscurePassword = true;
   bool _acceptedTerms = false;
+  bool _showBannerText = false;
+  late final AnimationController _bannerController;
   String _errorMessage = '';
   String _successMessage = '';
 
   @override
   void initState() {
     super.initState();
+    _bannerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 850),
+    );
+    _bannerController.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() => _showBannerText = true);
+      }
+    });
+    _bannerController.forward();
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await JeepNearRepository.instance.ensureRoutesLoaded();
       if (!mounted) return;
@@ -47,6 +62,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _bannerController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -223,54 +239,82 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [AppColors.primary, AppColors.primaryDark],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [AppColors.primary, AppColors.primaryDark],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
                       ),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Column(
-                      children: [
-                        Image.asset(
-                          'assets/images/jeepney_icon.png',
-                          width: 110,
-                          height: 54,
-                          fit: BoxFit.contain,
-                        ),
-                        const SizedBox(height: 12),
-                        RichText(
-                          text: const TextSpan(
-                            style: TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.3,
+                      child: Column(
+                        children: [
+                          AnimatedBuilder(
+                            animation: _bannerController,
+                            builder: (context, child) {
+                              final t = Curves.easeOutCubic.transform(
+                                _bannerController.value,
+                              );
+                              final dx = (1.0 - t) * -220.0;
+                              final dy =
+                                  (1.0 - t) *
+                                  math.sin(_bannerController.value * 10 * math.pi) *
+                                  1.8;
+                              return Transform.translate(
+                                offset: Offset(dx, dy),
+                                child: child,
+                              );
+                            },
+                            child: Image.asset(
+                              'assets/images/jeepney_icon.png',
+                              width: 110,
+                              height: 54,
+                              fit: BoxFit.contain,
                             ),
-                            children: [
-                              TextSpan(
-                                text: 'Jeep',
-                                style: TextStyle(color: Colors.white),
-                              ),
-                              TextSpan(
-                                text: 'Near',
-                                style: TextStyle(color: Color(0xFFFACC15)),
-                              ),
-                            ],
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Bacolod City Real-Time Jeepney Monitor',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontSize: 13,
+                          const SizedBox(height: 12),
+                          AnimatedOpacity(
+                            opacity: _showBannerText ? 1.0 : 0.0,
+                            duration: const Duration(milliseconds: 300),
+                            child: Column(
+                              children: [
+                                RichText(
+                                  text: const TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.3,
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Jeep',
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                      TextSpan(
+                                        text: 'Near',
+                                        style:
+                                            TextStyle(color: Color(0xFFFACC15)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Bacolod City Real-Time Jeepney Monitor',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 20),
