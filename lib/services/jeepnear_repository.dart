@@ -52,6 +52,7 @@ class JeepNearRepository extends ChangeNotifier {
   /// Ensures routes are available for pre-login forms (such as Driver Request).
   Future<void> ensureRoutesLoaded() async {
     if (_routes.isNotEmpty) return;
+    await Future<void>.microtask(() {});
     if (SupabaseConfig.isConfigured) {
       try {
         final rows = await Supabase.instance.client

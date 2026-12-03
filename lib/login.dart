@@ -34,7 +34,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    JeepNearRepository.instance.ensureRoutesLoaded().then((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await JeepNearRepository.instance.ensureRoutesLoaded();
       if (!mounted) return;
       final routes = JeepNearRepository.instance.routes;
       if (_selectedRouteId == null && routes.isNotEmpty) {
