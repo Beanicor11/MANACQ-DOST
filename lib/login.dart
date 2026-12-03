@@ -28,6 +28,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   _AuthFormMode _mode = _AuthFormMode.signIn;
   bool _obscurePassword = true;
+  bool _acceptedTerms = false;
   String _errorMessage = '';
   String _successMessage = '';
 
@@ -67,6 +68,14 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = '';
       _successMessage = '';
     });
+
+    if (_mode != _AuthFormMode.signIn && !_acceptedTerms) {
+      setState(
+        () => _errorMessage =
+            'Please agree to the Terms & Conditions and Privacy Policy to continue.',
+      );
+      return;
+    }
 
     if (_mode == _AuthFormMode.requestDriver) {
       if (_nameController.text.trim().isEmpty ||
@@ -135,9 +144,45 @@ class _LoginScreenState extends State<LoginScreen> {
   void _switchMode(_AuthFormMode next) {
     setState(() {
       _mode = next;
+      _acceptedTerms = false;
       _errorMessage = '';
       _successMessage = '';
     });
+  }
+
+  void _showTermsDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Terms & Conditions & Privacy Notice'),
+        content: const SingleChildScrollView(
+          child: Text(
+            '1. Data Privacy (RA 10173):\n'
+            'JeepNear collects your name, email, mobile number, and live GPS location solely to display nearby jeepneys, broadcast commuter waiting signals, and coordinate Bacolod–Talisay–Silay transit monitoring.\n\n'
+            '2. Driver Verification:\n'
+            'Driver applicants submit their LTO Driver’s License No., LTFRB Franchise/CPC No., and Jeepney Plate/Body numbers for Administrator verification prior to account activation.\n\n'
+            '3. Location & ETA Disclaimer:\n'
+            'Arrival times and seat availability are real-time estimates provided for commuter convenience. JeepNear is a monitoring platform and not a transport operator.\n\n'
+            '4. Acceptable Use:\n'
+            'False waiting signals, impersonation, or misuse of driver/commuter accounts may result in account deactivation by the Administrator.',
+            style: TextStyle(fontSize: 13, height: 1.45),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () {
+              setState(() => _acceptedTerms = true);
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('I Agree'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -389,6 +434,48 @@ class _LoginScreenState extends State<LoginScreen> {
                                 prefixIcon:
                                     Icon(Icons.business_center_outlined),
                               ),
+                            ),
+                          ],
+                          if (_mode != _AuthFormMode.signIn) ...[
+                            const SizedBox(height: 10),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Checkbox(
+                                  value: _acceptedTerms,
+                                  onChanged: (val) => setState(
+                                    () => _acceptedTerms = val ?? false,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        'I agree to the ',
+                                        style: TextStyle(
+                                          color: c.textMuted,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: _showTermsDialog,
+                                        child: const Text(
+                                          'Terms & Conditions and Privacy Policy',
+                                          style: TextStyle(
+                                            color: AppColors.primary,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            decoration:
+                                                TextDecoration.underline,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                           if (_errorMessage.isNotEmpty) ...[
