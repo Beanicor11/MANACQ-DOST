@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:jeepnear/services/jeepnear_repository.dart';
 import 'package:jeepnear/supabase_config.dart';
 import 'package:jeepnear/theme/app_colors.dart';
+import 'package:jeepnear/widgets/exhaust_smoke_painter.dart';
 
 enum _AuthFormMode { signIn, registerCommuter, requestDriver }
 
@@ -39,9 +41,11 @@ class _LoginScreenState extends State<LoginScreen>
   bool _obscurePassword = true;
   bool _acceptedTerms = false;
   bool _showBannerText = false;
+  bool _showLoginCard = false;
   bool _isExiting = false;
   late final AnimationController _arriveController;
   late final AnimationController _exitController;
+  Timer? _cardRevealTimer;
   String _errorMessage = '';
   String _successMessage = '';
 
@@ -59,6 +63,12 @@ class _LoginScreenState extends State<LoginScreen>
     _arriveController.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
         setState(() => _showBannerText = true);
+        _cardRevealTimer?.cancel();
+        _cardRevealTimer = Timer(const Duration(milliseconds: 350), () {
+          if (mounted) {
+            setState(() => _showLoginCard = true);
+          }
+        });
       }
     });
     _exitController.addStatusListener((status) {
@@ -80,6 +90,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   void dispose() {
+    _cardRevealTimer?.cancel();
     _arriveController.dispose();
     _exitController.dispose();
     _nameController.dispose();
@@ -306,6 +317,9 @@ class _LoginScreenState extends State<LoginScreen>
                             builder: (context, child) {
                               double dx;
                               double dy;
+                              double smokeProgress = 0;
+                              double smokeIntensity = 0;
+                              bool smokeRepeat = false;
                               if (_isExiting) {
                                 final tExit = Curves.easeInCubic.transform(
                                   _exitController.value,
@@ -316,6 +330,9 @@ class _LoginScreenState extends State<LoginScreen>
                                       _exitController.value * 10 * math.pi,
                                     ) *
                                     2.2;
+                                smokeProgress = _exitController.value;
+                                smokeIntensity = 1.0;
+                                smokeRepeat = false;
                               } else {
                                 final tArrive = Curves.easeOutCubic.transform(
                                   _arriveController.value,
@@ -329,10 +346,36 @@ class _LoginScreenState extends State<LoginScreen>
                                       _arriveController.value * 24 * math.pi,
                                     ) *
                                     2.0;
+                                if (_arriveController.value < 1.0) {
+                                  smokeProgress = _arriveController.value * 5.0;
+                                  smokeIntensity =
+                                      ((1.0 - _arriveController.value) / 0.15)
+                                          .clamp(0.0, 1.0);
+                                  smokeRepeat = true;
+                                }
                               }
                               return Transform.translate(
                                 offset: Offset(dx, dy),
-                                child: child,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    if (smokeIntensity > 0)
+                                      Positioned(
+                                        left: -26,
+                                        bottom: 6,
+                                        child: CustomPaint(
+                                          size: const Size(76, 48),
+                                          painter: ExhaustSmokePainter(
+                                            progress: smokeProgress,
+                                            intensity: smokeIntensity,
+                                            repeat: smokeRepeat,
+                                          ),
+                                        ),
+                                      ),
+                                    child!,
+                                  ],
+                                ),
                               );
                             },
                             child: Image.asset(
@@ -384,6 +427,21 @@ class _LoginScreenState extends State<LoginScreen>
                       ),
                     ),
                     const SizedBox(height: 16),
+                    IgnorePointer(
+                      ignoring: !_showLoginCard,
+                      child: AnimatedOpacity(
+                        opacity: _showLoginCard ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 450),
+                        curve: Curves.easeOut,
+                        child: AnimatedSlide(
+                          offset: _showLoginCard
+                              ? Offset.zero
+                              : const Offset(0, 0.06),
+                          duration: const Duration(milliseconds: 450),
+                          curve: Curves.easeOutCubic,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
                   Container(
                     padding: const EdgeInsets.all(22),
                     decoration: AppColors.card(context: context, radius: 20),
@@ -793,6 +851,11 @@ class _LoginScreenState extends State<LoginScreen>
                       ),
                     ),
                   ],
+                ],
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

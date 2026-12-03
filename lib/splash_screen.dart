@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:jeepnear/auth_gate.dart';
 import 'package:jeepnear/theme/app_colors.dart';
+import 'package:jeepnear/widgets/exhaust_smoke_painter.dart';
 
 /// Blue transit-themed splash screen with transparent map overlay,
 /// background-free jeepney, loading progress, and drive-off exhaust smoke.
@@ -166,7 +167,7 @@ class _SplashScreenState extends State<SplashScreen>
                                       bottom: 12,
                                       child: CustomPaint(
                                         size: const Size(86, 56),
-                                        painter: _ExhaustSmokePainter(
+                                        painter: ExhaustSmokePainter(
                                           progress: _driveController.value,
                                         ),
                                       ),
@@ -256,35 +257,6 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
   }
-}
-
-class _ExhaustSmokePainter extends CustomPainter {
-  const _ExhaustSmokePainter({required this.progress});
-
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Draw 5 trailing exhaust puffs drifting left & upward as the jeep accelerates
-    for (int i = 0; i < 5; i++) {
-      final localT = ((progress * 1.4) - (i * 0.14)).clamp(0.0, 1.0);
-      if (localT <= 0) continue;
-
-      final alpha = (1.0 - localT) * 0.65;
-      final radius = 5.0 + localT * 14.0;
-      final x = size.width - 14 - (localT * 62.0) - (i * 4.0);
-      final y = size.height - 10 - (localT * 26.0) - math.sin(localT * 4) * 3;
-
-      final paint = Paint()
-        ..color = Colors.white.withValues(alpha: alpha)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(Offset(x, y), radius, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ExhaustSmokePainter oldDelegate) =>
-      oldDelegate.progress != progress;
 }
 
 class _MapLinesPainter extends CustomPainter {
