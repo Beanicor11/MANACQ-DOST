@@ -24,6 +24,7 @@ class JeepNearRepository extends ChangeNotifier {
   List<JeepneyUnit> _units = [];
   List<DriverLocation> _driverLocations = [];
   List<WaitingSignal> _waitingSignals = [];
+  final List<DriverApplication> _driverApplications = [];
 
   Timer? _demoTickTimer;
   RealtimeChannel? _realtimeChannel;
@@ -45,6 +46,29 @@ class JeepNearRepository extends ChangeNotifier {
   List<WaitingSignal> get activeWaitingSignals => _waitingSignals
       .where((w) => w.status == 'waiting' && !w.isExpired)
       .toList(growable: false);
+  List<DriverApplication> get driverApplications =>
+      List.unmodifiable(_driverApplications);
+
+  /// Ensures routes are available for pre-login forms (such as Driver Request).
+  Future<void> ensureRoutesLoaded() async {
+    if (_routes.isNotEmpty) return;
+    if (SupabaseConfig.isConfigured) {
+      try {
+        final rows = await Supabase.instance.client
+            .from('routes')
+            .select()
+            .eq('active', true)
+            .order('name');
+        _routes = (rows as List)
+            .map((e) => JeepneyRoute.fromMap(e as Map<String, dynamic>))
+            .toList();
+        notifyListeners();
+        return;
+      } catch (_) {}
+    }
+    _seedDemoData();
+    notifyListeners();
+  }
 
   JeepneyRoute? routeById(String? id) {
     if (id == null) return null;
@@ -195,6 +219,66 @@ class JeepNearRepository extends ChangeNotifier {
       _loading = false;
       notifyListeners();
       return e.message;
+    } catch (e) {
+      _loading = false;
+      notifyListeners();
+      return e.toString();
+    }
+  }
+
+  /// Submits a Driver account request with proof/requirements for Admin approval.
+  Future<String?> submitDriverApplication({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String licenseNumber,
+    required String franchiseNumber,
+    required String plateNumber,
+    required String bodyNumber,
+    String? operatorName,
+    String? routeId,
+  }) async {
+    _loading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      if (SupabaseConfig.isConfigured) {
+        await Supabase.instance.client.from('driver_applications').insert({
+          'full_name': fullName.trim(),
+          'email': email.trim(),
+          'phone': phone.trim(),
+          'license_number': licenseNumber.trim().toUpperCase(),
+          'franchise_number': franchiseNumber.trim().toUpperCase(),
+          'plate_number': plateNumber.trim().toUpperCase(),
+          'body_number': bodyNumber.trim().toUpperCase(),
+          'operator_name': operatorName?.trim(),
+          'route_id': routeId,
+          'status': 'pending',
+        });
+      } else {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        _driverApplications.insert(
+          0,
+          DriverApplication(
+            id: 'app-${DateTime.now().millisecondsSinceEpoch}',
+            fullName: fullName.trim(),
+            email: email.trim(),
+            phone: phone.trim(),
+            licenseNumber: licenseNumber.trim().toUpperCase(),
+            franchiseNumber: franchiseNumber.trim().toUpperCase(),
+            plateNumber: plateNumber.trim().toUpperCase(),
+            bodyNumber: bodyNumber.trim().toUpperCase(),
+            operatorName: operatorName?.trim(),
+            routeId: routeId,
+            status: 'pending',
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
+      _loading = false;
+      notifyListeners();
+      return null;
     } catch (e) {
       _loading = false;
       notifyListeners();

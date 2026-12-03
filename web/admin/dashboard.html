@@ -23,6 +23,7 @@
       </div>
       <button class="nav-btn active" data-section="overview">Live Map &amp; Overview</button>
       <button class="nav-btn" data-section="users">User Account Monitor</button>
+      <button class="nav-btn" data-section="driver-requests">Driver Requests</button>
       <button class="nav-btn" data-section="units">Units &amp; Drivers</button>
       <button class="nav-btn" data-section="routes">Routes &amp; Stops</button>
       <div style="margin-top:auto;padding-top:16px;">
@@ -104,6 +105,30 @@
                 </tr>
               </thead>
               <tbody id="users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2b. Driver Account Requests (Admin Verification) -->
+      <section id="section-driver-requests" class="section-panel">
+        <div class="card">
+          <h3 style="margin-top:0;">Driver Account Requests &amp; Verification</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Applicant</th>
+                  <th>Contact</th>
+                  <th>LTO License #</th>
+                  <th>LTFRB Franchise #</th>
+                  <th>Unit (Plate / Body)</th>
+                  <th>Route</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="driver-requests-tbody"></tbody>
             </table>
           </div>
         </div>

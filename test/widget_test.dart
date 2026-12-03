@@ -80,8 +80,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sign In to JeepNear'), findsOneWidget);
+    expect(find.text('Create Commuter Account'), findsOneWidget);
+    expect(find.text('Request Driver Account (Admin Approval)'), findsOneWidget);
     expect(find.text('Commuter'), findsOneWidget);
     expect(find.text('Driver'), findsOneWidget);
     expect(find.text('Admin Notice'), findsOneWidget);
+  });
+
+  test('Driver account request is stored as pending for admin approval', () async {
+    final repo = JeepNearRepository.instance;
+    await repo.ensureRoutesLoaded();
+    final err = await repo.submitDriverApplication(
+      fullName: 'Juan Dela Cruz',
+      email: 'juan.driver@jeepnear.ph',
+      phone: '09171234567',
+      licenseNumber: 'F02-18-004512',
+      franchiseNumber: 'VI-2024-00981',
+      plateNumber: 'FWE-412',
+      bodyNumber: 'JN-101',
+      routeId: repo.routes.first.id,
+    );
+    expect(err, isNull);
+    expect(repo.driverApplications, isNotEmpty);
+    expect(repo.driverApplications.first.status, 'pending');
   });
 }

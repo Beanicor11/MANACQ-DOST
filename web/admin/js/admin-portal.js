@@ -12,6 +12,7 @@
     units: [],
     driverLocations: [],
     waitingSignals: [],
+    driverApplications: [],
   };
 
   let map = null;
@@ -246,6 +247,22 @@
       { id: 'w3', route_id: 'route-talisay', stop_id: 's7c', lat: 10.742710, lng: 122.968880, passenger_count: 5, status: 'waiting' },
       { id: 'w4', route_id: 'route-silay', stop_id: 's10', lat: 10.807315, lng: 122.978438, passenger_count: 3, status: 'waiting' },
     ];
+
+    state.driverApplications = [
+      {
+        id: 'app-1',
+        full_name: 'Roberto Aguilar',
+        email: 'roberto.aguilar@jeepnear.ph',
+        phone: '0917-882-3310',
+        license_number: 'F02-19-008742',
+        franchise_number: 'VI-2024-01124',
+        plate_number: 'FWE-778',
+        body_number: 'JN-505',
+        operator_name: 'Silay-Bacolod Transport Coop',
+        route_id: 'route-silay',
+        status: 'pending',
+      },
+    ];
   }
 
   async function ensureAdminSession() {
@@ -282,7 +299,7 @@
     if (!ok) return;
 
     document.getElementById('mode-badge').textContent = 'Live Supabase';
-    const [p, r, s, u, d, w] = await Promise.all([
+    const [p, r, s, u, d, w, apps] = await Promise.all([
       sb.from('profiles').select('*').order('created_at', { ascending: false }),
       sb.from('routes').select('*').order('name'),
       sb.from('stops').select('*').order('sequence_order'),
@@ -293,6 +310,7 @@
         .select('*')
         .eq('status', 'waiting')
         .gt('expires_at', new Date().toISOString()),
+      sb.from('driver_applications').select('*').order('created_at', { ascending: false }),
     ]);
 
     state.profiles = p.data || [];
@@ -301,6 +319,7 @@
     state.units = u.data || [];
     state.driverLocations = d.data || [];
     state.waitingSignals = w.data || [];
+    state.driverApplications = apps.data || [];
     populateRouteFilter();
     renderAll();
   }
@@ -590,10 +609,89 @@
       .join('');
   }
 
+  function renderDriverRequests() {
+    const tbody = document.getElementById('driver-requests-tbody');
+    if (!tbody) return;
+    tbody.innerHTML = state.driverApplications
+      .map((a) => {
+        const route = state.routes.find((r) => r.id === a.route_id);
+        const badge =
+          a.status === 'approved'
+            ? '<span class="badge badge-green">Approved</span>'
+            : a.status === 'rejected'
+            ? '<span class="badge badge-red">Rejected</span>'
+            : '<span class="badge badge-amber">Pending</span>';
+        const actions =
+          a.status === 'pending'
+            ? `<button class="btn btn-sm btn-success" data-app-action="approved" data-app-id="${a.id}">Approve</button>
+               <button class="btn btn-sm btn-danger" data-app-action="rejected" data-app-id="${a.id}">Reject</button>`
+            : '—';
+
+        return `
+          <tr>
+            <td><strong>${a.full_name}</strong><br><span style="color:var(--muted);font-size:12px;">${a.operator_name || 'Independent'}</span></td>
+            <td>${a.email}<br><span style="color:var(--muted);font-size:12px;">${a.phone}</span></td>
+            <td><code>${a.license_number}</code></td>
+            <td><code>${a.franchise_number}</code></td>
+            <td>${a.plate_number} / ${a.body_number}</td>
+            <td>${route ? route.name : '—'}</td>
+            <td>${badge}</td>
+            <td>${actions}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    tbody.querySelectorAll('[data-app-action]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-app-id');
+        const nextStatus = btn.getAttribute('data-app-action');
+        const app = state.driverApplications.find((x) => x.id === id);
+        if (!app) return;
+
+        if (sb) {
+          await sb.from('driver_applications').update({ status: nextStatus }).eq('id', id);
+          if (nextStatus === 'approved') {
+            await sb.from('jeepney_units').insert({
+              plate_number: app.plate_number,
+              body_number: app.body_number,
+              route_id: app.route_id,
+              status: 'active',
+            });
+          }
+          await loadAllData();
+        } else {
+          app.status = nextStatus;
+          if (nextStatus === 'approved') {
+            const newDriverId = `driver-${Date.now()}`;
+            state.profiles.unshift({
+              id: newDriverId,
+              full_name: app.full_name,
+              email: app.email,
+              role: 'driver',
+              active: true,
+              last_seen_at: new Date().toISOString(),
+            });
+            state.units.push({
+              id: `u-${Date.now()}`,
+              body_number: app.body_number,
+              plate_number: app.plate_number,
+              route_id: app.route_id,
+              driver_id: newDriverId,
+              status: 'active',
+            });
+          }
+          renderAll();
+        }
+      });
+    });
+  }
+
   function renderAll() {
     renderKpis();
     renderMap();
     renderUsers();
+    renderDriverRequests();
     renderUnits();
     renderRoutes();
   }

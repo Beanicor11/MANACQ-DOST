@@ -102,7 +102,27 @@ create table if not exists public.waiting_signals (
 );
 
 -- ----------------------------------------------------------------------------
--- 7. NOTIFICATIONS
+-- 7. DRIVER ACCOUNT REQUESTS (Admin Verification & Approval)
+-- ----------------------------------------------------------------------------
+create table if not exists public.driver_applications (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null,
+  email text not null,
+  phone text not null,
+  license_number text not null,
+  franchise_number text not null,
+  plate_number text not null,
+  body_number text not null,
+  operator_name text,
+  route_id uuid references public.routes(id) on delete set null,
+  status text not null default 'pending'
+    check (status in ('pending', 'approved', 'rejected')),
+  admin_notes text,
+  created_at timestamptz not null default now()
+);
+
+-- ----------------------------------------------------------------------------
+-- 8. NOTIFICATIONS
 -- ----------------------------------------------------------------------------
 create table if not exists public.notifications (
   id uuid primary key default gen_random_uuid(),
@@ -169,6 +189,7 @@ alter table public.stops enable row level security;
 alter table public.jeepney_units enable row level security;
 alter table public.driver_locations enable row level security;
 alter table public.waiting_signals enable row level security;
+alter table public.driver_applications enable row level security;
 alter table public.notifications enable row level security;
 
 -- Profiles
@@ -239,6 +260,16 @@ create policy "Commuters drivers admins update waiting signals"
     auth.uid() = commuter_id
     or public.current_user_role() in ('driver', 'admin')
   );
+
+-- Driver Applications (anyone can submit a request; admins review & approve)
+create policy "Anyone can submit driver application"
+  on public.driver_applications for insert
+  with check (status = 'pending');
+
+create policy "Admins manage driver applications"
+  on public.driver_applications for all
+  using (public.current_user_role() = 'admin')
+  with check (public.current_user_role() = 'admin');
 
 -- Notifications
 create policy "Users read own notifications"

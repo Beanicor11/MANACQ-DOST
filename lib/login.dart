@@ -3,6 +3,8 @@ import 'package:jeepnear/services/jeepnear_repository.dart';
 import 'package:jeepnear/supabase_config.dart';
 import 'package:jeepnear/theme/app_colors.dart';
 
+enum _AuthFormMode { signIn, registerCommuter, requestDriver }
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -16,9 +18,30 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  bool _isRegisterMode = false;
+  // Driver requirement fields
+  final _licenseController = TextEditingController();
+  final _franchiseController = TextEditingController();
+  final _plateController = TextEditingController();
+  final _bodyController = TextEditingController();
+  final _operatorController = TextEditingController();
+  String? _selectedRouteId;
+
+  _AuthFormMode _mode = _AuthFormMode.signIn;
   bool _obscurePassword = true;
   String _errorMessage = '';
+  String _successMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    JeepNearRepository.instance.ensureRoutesLoaded().then((_) {
+      if (!mounted) return;
+      final routes = JeepNearRepository.instance.routes;
+      if (_selectedRouteId == null && routes.isNotEmpty) {
+        setState(() => _selectedRouteId = routes.first.id);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -26,26 +49,75 @@ class _LoginScreenState extends State<LoginScreen> {
     _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _licenseController.dispose();
+    _franchiseController.dispose();
+    _plateController.dispose();
+    _bodyController.dispose();
+    _operatorController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    final repo = JeepNearRepository.instance;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
+
+    setState(() {
+      _errorMessage = '';
+      _successMessage = '';
+    });
+
+    if (_mode == _AuthFormMode.requestDriver) {
+      if (_nameController.text.trim().isEmpty ||
+          email.isEmpty ||
+          _phoneController.text.trim().isEmpty ||
+          _licenseController.text.trim().isEmpty ||
+          _franchiseController.text.trim().isEmpty ||
+          _plateController.text.trim().isEmpty ||
+          _bodyController.text.trim().isEmpty) {
+        setState(
+          () => _errorMessage =
+              'Please complete all required driver verification fields.',
+        );
+        return;
+      }
+
+      final err = await repo.submitDriverApplication(
+        fullName: _nameController.text,
+        email: email,
+        phone: _phoneController.text,
+        licenseNumber: _licenseController.text,
+        franchiseNumber: _franchiseController.text,
+        plateNumber: _plateController.text,
+        bodyNumber: _bodyController.text,
+        operatorName: _operatorController.text,
+        routeId: _selectedRouteId,
+      );
+
+      if (!mounted) return;
+      if (err != null) {
+        setState(() => _errorMessage = err);
+      } else {
+        setState(() {
+          _mode = _AuthFormMode.signIn;
+          _successMessage =
+              'Driver application submitted! An Administrator will verify your LTO License and LTFRB Franchise before activating your account.';
+        });
+      }
+      return;
+    }
 
     if (email.isEmpty || password.isEmpty) {
       setState(() => _errorMessage = 'Please enter your email and password.');
       return;
     }
-    if (_isRegisterMode && _nameController.text.trim().isEmpty) {
+    if (_mode == _AuthFormMode.registerCommuter &&
+        _nameController.text.trim().isEmpty) {
       setState(() => _errorMessage = 'Please enter your full name.');
       return;
     }
 
-    setState(() => _errorMessage = '');
-
-    final repo = JeepNearRepository.instance;
-    final err = _isRegisterMode
+    final err = _mode == _AuthFormMode.registerCommuter
         ? await repo.registerCommuter(
             fullName: _nameController.text,
             email: email,
@@ -59,10 +131,40 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _switchMode(_AuthFormMode next) {
+    setState(() {
+      _mode = next;
+      _errorMessage = '';
+      _successMessage = '';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final repo = JeepNearRepository.instance;
+
+    String title;
+    String subtitle;
+    String primaryLabel;
+    switch (_mode) {
+      case _AuthFormMode.registerCommuter:
+        title = 'Create Commuter Account';
+        subtitle = 'Register as a commuter to locate nearby jeepneys.';
+        primaryLabel = 'Create Commuter Account';
+        break;
+      case _AuthFormMode.requestDriver:
+        title = 'Request Driver Account';
+        subtitle =
+            'Submit your jeepney & license requirements for Administrator approval.';
+        primaryLabel = 'Submit Driver Request';
+        break;
+      case _AuthFormMode.signIn:
+        title = 'Sign In to JeepNear';
+        subtitle = 'Drivers and Commuters use their registered account.';
+        primaryLabel = 'Sign In';
+        break;
+    }
 
     return Scaffold(
       backgroundColor: c.scaffold,
@@ -129,101 +231,210 @@ class _LoginScreenState extends State<LoginScreen> {
                   Container(
                     padding: const EdgeInsets.all(22),
                     decoration: AppColors.card(context: context, radius: 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          _isRegisterMode
-                              ? 'Create Commuter Account'
-                              : 'Sign In to JeepNear',
-                          style: TextStyle(
-                            color: c.text,
-                            fontSize: 19,
-                            fontWeight: FontWeight.bold,
+                    child: ListenableBuilder(
+                      listenable: repo,
+                      builder: (context, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              color: c.text,
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _isRegisterMode
-                              ? 'Register as a Bacolod commuter to locate nearby jeepneys.'
-                              : 'Drivers and Commuters use their registered account.',
-                          style: TextStyle(color: c.textMuted, fontSize: 13),
-                        ),
-                        const SizedBox(height: 18),
-                        if (_isRegisterMode) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            subtitle,
+                            style: TextStyle(color: c.textMuted, fontSize: 13),
+                          ),
+                          const SizedBox(height: 18),
+                          if (_mode != _AuthFormMode.signIn) ...[
+                            TextField(
+                              controller: _nameController,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'Full Name *',
+                                prefixIcon: Icon(Icons.person_outline_rounded),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _phoneController,
+                              keyboardType: TextInputType.phone,
+                              textInputAction: TextInputAction.next,
+                              decoration: InputDecoration(
+                                labelText: _mode == _AuthFormMode.requestDriver
+                                    ? 'Mobile Number *'
+                                    : 'Mobile Number (optional)',
+                                prefixIcon: const Icon(Icons.phone_outlined),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           TextField(
-                            controller: _nameController,
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
                             textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
-                              labelText: 'Full Name',
-                              prefixIcon: Icon(Icons.person_outline_rounded),
+                              labelText: 'Email Address *',
+                              prefixIcon: Icon(Icons.email_outlined),
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _phoneController,
-                            keyboardType: TextInputType.phone,
-                            textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(
-                              labelText: 'Mobile Number (optional)',
-                              prefixIcon: Icon(Icons.phone_outlined),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        TextField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(
-                            labelText: 'Email Address',
-                            prefixIcon: Icon(Icons.email_outlined),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _passwordController,
-                          obscureText: _obscurePassword,
-                          onSubmitted: (_) => _submit(),
-                          decoration: InputDecoration(
-                            labelText: 'Password',
-                            prefixIcon: const Icon(Icons.lock_outline_rounded),
-                            suffixIcon: IconButton(
-                              onPressed: () => setState(
-                                () => _obscurePassword = !_obscurePassword,
-                              ),
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
+                          if (_mode != _AuthFormMode.requestDriver) ...[
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _passwordController,
+                              obscureText: _obscurePassword,
+                              onSubmitted: (_) => _submit(),
+                              decoration: InputDecoration(
+                                labelText: 'Password *',
+                                prefixIcon:
+                                    const Icon(Icons.lock_outline_rounded),
+                                suffixIcon: IconButton(
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                        ),
-                        if (_errorMessage.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppColors.danger.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppColors.danger.withValues(alpha: 0.3),
+                          ],
+                          if (_mode == _AuthFormMode.requestDriver) ...[
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _licenseController,
+                              textCapitalization: TextCapitalization.characters,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: "LTO Driver's License No. *",
+                                hintText: 'e.g. F02-18-004512',
+                                prefixIcon: Icon(Icons.badge_outlined),
                               ),
                             ),
-                            child: Text(
-                              _errorMessage,
-                              style: const TextStyle(
-                                color: AppColors.danger,
-                                fontSize: 13,
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _franchiseController,
+                              textCapitalization: TextCapitalization.characters,
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'LTFRB Franchise / CPC No. *',
+                                hintText: 'e.g. VI-2024-00981',
+                                prefixIcon: Icon(Icons.verified_outlined),
                               ),
                             ),
-                          ),
-                        ],
-                        const SizedBox(height: 18),
-                        ListenableBuilder(
-                          listenable: repo,
-                          builder: (context, _) => FilledButton(
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    controller: _plateController,
+                                    textCapitalization:
+                                        TextCapitalization.characters,
+                                    textInputAction: TextInputAction.next,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Plate No. *',
+                                      hintText: 'FWE-412',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _bodyController,
+                                    textCapitalization:
+                                        TextCapitalization.characters,
+                                    textInputAction: TextInputAction.next,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Body No. *',
+                                      hintText: 'JN-101',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<String>(
+                              initialValue: _selectedRouteId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Assigned Route *',
+                                prefixIcon: Icon(Icons.route_rounded),
+                              ),
+                              items: [
+                                for (final r in repo.routes)
+                                  DropdownMenuItem(
+                                    value: r.id,
+                                    child: Text(
+                                      r.name,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (val) =>
+                                  setState(() => _selectedRouteId = val),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _operatorController,
+                              textInputAction: TextInputAction.done,
+                              decoration: const InputDecoration(
+                                labelText: 'Operator / Cooperative Name',
+                                prefixIcon:
+                                    Icon(Icons.business_center_outlined),
+                              ),
+                            ),
+                          ],
+                          if (_errorMessage.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.danger.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color:
+                                      AppColors.danger.withValues(alpha: 0.3),
+                                ),
+                              ),
+                              child: Text(
+                                _errorMessage,
+                                style: const TextStyle(
+                                  color: AppColors.danger,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (_successMessage.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.success.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color:
+                                      AppColors.success.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Text(
+                                _successMessage,
+                                style: const TextStyle(
+                                  color: AppColors.success,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          FilledButton(
                             onPressed: repo.isLoading ? null : _submit,
                             child: repo.isLoading
                                 ? const SizedBox(
@@ -234,24 +445,35 @@ class _LoginScreenState extends State<LoginScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : Text(
-                                    _isRegisterMode ? 'Create Account' : 'Sign In',
-                                  ),
+                                : Text(primaryLabel),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextButton(
-                          onPressed: () => setState(() {
-                            _isRegisterMode = !_isRegisterMode;
-                            _errorMessage = '';
-                          }),
-                          child: Text(
-                            _isRegisterMode
-                                ? 'Already have an account? Sign In'
-                                : 'New commuter? Create an account',
-                          ),
-                        ),
-                      ],
+                          const SizedBox(height: 12),
+                          if (_mode == _AuthFormMode.signIn) ...[
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  _switchMode(_AuthFormMode.registerCommuter),
+                              icon: const Icon(Icons.person_add_alt_1_rounded),
+                              label: const Text('Create Commuter Account'),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  _switchMode(_AuthFormMode.requestDriver),
+                              icon: const Icon(Icons.badge_outlined),
+                              label: const Text(
+                                'Request Driver Account (Admin Approval)',
+                              ),
+                            ),
+                          ] else
+                            TextButton(
+                              onPressed: () =>
+                                  _switchMode(_AuthFormMode.signIn),
+                              child: const Text(
+                                'Already have an account? Back to Sign In',
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   if (!SupabaseConfig.isConfigured) ...[
@@ -291,17 +513,26 @@ class _LoginScreenState extends State<LoginScreen> {
                             runSpacing: 8,
                             children: [
                               ActionChip(
-                                avatar: const Icon(Icons.person_pin_circle, size: 18),
+                                avatar: const Icon(
+                                  Icons.person_pin_circle,
+                                  size: 18,
+                                ),
                                 label: const Text('Commuter'),
                                 onPressed: () => repo.signInDemoRole('commuter'),
                               ),
                               ActionChip(
-                                avatar: const Icon(Icons.directions_bus, size: 18),
+                                avatar: const Icon(
+                                  Icons.directions_bus,
+                                  size: 18,
+                                ),
                                 label: const Text('Driver'),
                                 onPressed: () => repo.signInDemoRole('driver'),
                               ),
                               ActionChip(
-                                avatar: const Icon(Icons.admin_panel_settings, size: 18),
+                                avatar: const Icon(
+                                  Icons.admin_panel_settings,
+                                  size: 18,
+                                ),
                                 label: const Text('Admin Notice'),
                                 onPressed: () => repo.signInDemoRole('admin'),
                               ),

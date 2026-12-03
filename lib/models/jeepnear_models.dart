@@ -318,6 +318,36 @@ class WaitingSignal {
   }
 }
 
+class DriverApplication {
+  const DriverApplication({
+    required this.id,
+    required this.fullName,
+    required this.email,
+    required this.phone,
+    required this.licenseNumber,
+    required this.franchiseNumber,
+    required this.plateNumber,
+    required this.bodyNumber,
+    this.operatorName,
+    this.routeId,
+    this.status = 'pending',
+    required this.createdAt,
+  });
+
+  final String id;
+  final String fullName;
+  final String email;
+  final String phone;
+  final String licenseNumber;
+  final String franchiseNumber;
+  final String plateNumber;
+  final String bodyNumber;
+  final String? operatorName;
+  final String? routeId;
+  final String status; // 'pending' | 'approved' | 'rejected'
+  final DateTime createdAt;
+}
+
 /// Computes great-circle distance in meters between two coordinates.
 double haversineMeters(LatLng a, LatLng b) {
   const earthRadius = 6371000.0;
