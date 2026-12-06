@@ -542,13 +542,79 @@ class _DriverHomePageState extends State<DriverHomePage> {
                                 size: 28,
                               ),
                             ),
-                        // Driver's own live marker (centered on road, stays readable on zoom)
+                        // Other moving jeepneys on the road + Driver's own live marker
                         ...() {
                           final jeepH = (38.0 + (_currentZoom - 13.5) * 1.5)
                               .clamp(34.0, 48.0);
                           final jeepW = jeepH * 0.55;
                           final ringSize = jeepH + 8.0;
+                          final myDriverId = repo.currentProfile?.id;
+                          final otherDrivers = repo.activeDrivers.where(
+                            (d) =>
+                                d.driverId != myDriverId &&
+                                (_assignedRouteId == null ||
+                                    d.routeId == _assignedRouteId),
+                          );
                           return [
+                            for (final d in otherDrivers)
+                              Marker(
+                                point: d.point,
+                                width: ringSize + 24,
+                                height: ringSize + 24,
+                                alignment: Alignment.center,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    PulsingRing(
+                                      color: AppColors.danger,
+                                      size: ringSize,
+                                      duration: const Duration(
+                                        milliseconds: 700,
+                                      ),
+                                      child: Transform.rotate(
+                                        angle: d.heading * math.pi / 180.0,
+                                        child: Image.asset(
+                                          'assets/images/jeepney_3d_icon.png',
+                                          width: jeepW,
+                                          height: jeepH,
+                                          fit: BoxFit.contain,
+                                        ),
+                                      ),
+                                    ),
+                                    if (d.bodyNumber != null)
+                                      Positioned(
+                                        top: 0,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 1.5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.primaryDark,
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Colors.black26,
+                                                blurRadius: 2,
+                                              ),
+                                            ],
+                                          ),
+                                          child: Text(
+                                            d.bodyNumber!,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
                             Marker(
                               point: _driverPosition,
                               width: ringSize + 8,
@@ -561,7 +627,7 @@ class _DriverHomePageState extends State<DriverHomePage> {
                                 ),
                                 child: _isOnDuty
                                     ? PulsingRing(
-                                        color: AppColors.danger,
+                                        color: AppColors.success,
                                         size: ringSize,
                                         duration: const Duration(
                                           milliseconds: 700,
@@ -576,15 +642,31 @@ class _DriverHomePageState extends State<DriverHomePage> {
                                           ),
                                         ),
                                       )
-                                    : Opacity(
-                                        opacity: 0.55,
-                                        child: Transform.rotate(
-                                          angle: _driverHeading * math.pi / 180.0,
-                                          child: Image.asset(
-                                            'assets/images/jeepney_3d_icon.png',
-                                            width: jeepW,
-                                            height: jeepH,
-                                            fit: BoxFit.contain,
+                                    : Container(
+                                        width: ringSize,
+                                        height: ringSize,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: AppColors.success,
+                                            width: 2.5,
+                                          ),
+                                          color: AppColors.success.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Opacity(
+                                          opacity: 0.7,
+                                          child: Transform.rotate(
+                                            angle:
+                                                _driverHeading * math.pi / 180.0,
+                                            child: Image.asset(
+                                              'assets/images/jeepney_3d_icon.png',
+                                              width: jeepW,
+                                              height: jeepH,
+                                              fit: BoxFit.contain,
+                                            ),
                                           ),
                                         ),
                                       ),

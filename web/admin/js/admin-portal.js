@@ -287,7 +287,6 @@
 
   async function loadAllData() {
     if (!sb) {
-      document.getElementById('mode-badge').textContent = 'Bacolod Pilot Demo';
       if (state.profiles.length === 0) seedDemoState();
       populateRouteFilter();
       renderAll();
@@ -298,7 +297,8 @@
     const ok = await ensureAdminSession();
     if (!ok) return;
 
-    document.getElementById('mode-badge').textContent = 'Live Supabase';
+    const modeBadge = document.getElementById('mode-badge');
+    if (modeBadge) modeBadge.textContent = 'Live Supabase';
     const [p, r, s, u, d, w, apps] = await Promise.all([
       sb.from('profiles').select('*').order('created_at', { ascending: false }),
       sb.from('routes').select('*').order('name'),
@@ -369,13 +369,13 @@
       ).addTo(map);
     } else if (style === 'streets') {
       baseLayer = L.tileLayer(
-        'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-        { attribution: '&copy; CARTO &copy; OpenStreetMap' }
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        { attribution: '&copy; Esri' }
       ).addTo(map);
     } else {
       baseLayer = L.tileLayer(
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-        { attribution: '&copy; Esri' }
+        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        { attribution: '&copy; OpenStreetMap contributors' }
       ).addTo(map);
     }
   }
@@ -396,9 +396,16 @@
       if (routeFilter !== 'all' && r.id !== routeFilter) continue;
       if (Array.isArray(r.waypoints) && r.waypoints.length > 1) {
         L.polyline(r.waypoints, {
-          color: r.color_hex || '#0F766E',
-          weight: 7,
-          opacity: 0.9,
+          color: '#ffffff',
+          weight: 12,
+          opacity: 0.95,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(mapLayerGroup);
+        L.polyline(r.waypoints, {
+          color: '#00ACC1',
+          weight: 8,
+          opacity: 1.0,
           lineCap: 'round',
           lineJoin: 'round',
         })
@@ -407,9 +414,16 @@
       }
       if (Array.isArray(r.return_waypoints) && r.return_waypoints.length > 1) {
         L.polyline(r.return_waypoints, {
-          color: r.color_hex || '#0F766E',
-          weight: 7,
-          opacity: 0.9,
+          color: '#ffffff',
+          weight: 12,
+          opacity: 0.95,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(mapLayerGroup);
+        L.polyline(r.return_waypoints, {
+          color: '#00ACC1',
+          weight: 8,
+          opacity: 1.0,
           lineCap: 'round',
           lineJoin: 'round',
         }).addTo(mapLayerGroup);
@@ -433,13 +447,6 @@
         .addTo(mapLayerGroup);
     }
 
-    const jeepIcon = L.icon({
-      iconUrl: 'assets/jeepney_icon.png',
-      iconSize: [44, 26],
-      iconAnchor: [22, 13],
-      popupAnchor: [0, -13],
-    });
-
     for (const d of state.driverLocations) {
       if (!d.is_on_duty) continue;
       if (routeFilter !== 'all' && d.route_id !== routeFilter) continue;
@@ -449,8 +456,28 @@
         d.seat_status === 'full' || d.available_seats === 0
           ? 'Full'
           : `${d.available_seats ?? 12} seats available`;
-      const waitLabel =
-        d.waiting_minutes > 0 ? `<br>Wait time: ${d.waiting_minutes} min` : '';
+
+      let waitLabel = '';
+      if (d.waiting_minutes > 0 && d.updated_at) {
+        const untilMs = new Date(d.updated_at).getTime() + d.waiting_minutes * 60000;
+        const leftSec = Math.max(0, Math.floor((untilMs - Date.now()) / 1000));
+        if (leftSec > 0) {
+          const mm = String(Math.floor(leftSec / 60)).padStart(2, '0');
+          const ss = String(leftSec % 60).padStart(2, '0');
+          waitLabel = `<br>Waiting: ${mm}:${ss} left`;
+        }
+      } else if (d.waiting_minutes > 0) {
+        waitLabel = `<br>Wait time: ${d.waiting_minutes} min`;
+      }
+
+      const heading = Number(d.heading || 0);
+      const jeepIcon = L.divIcon({
+        className: 'admin-jeep-marker',
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+        popupAnchor: [0, -18],
+        html: `<div style="width:44px;height:44px;border-radius:50%;background:rgba(220,38,38,0.14);border:2px solid rgba(220,38,38,0.65);display:flex;align-items:center;justify-content:center;box-sizing:border-box;"><img src="assets/jeepney_3d_icon.png" alt="Jeepney" style="width:22px;height:38px;object-fit:contain;transform:rotate(${heading}deg);" /></div>`,
+      });
 
       L.marker([d.lat, d.lng], { icon: jeepIcon })
         .bindPopup(
@@ -687,6 +714,50 @@
     });
   }
 
+  function renderNotifications() {
+    const badge = document.getElementById('notif-badge');
+    const list = document.getElementById('notif-list');
+    if (!badge || !list) return;
+
+    const pendingApps = state.applications.filter((a) => a.status === 'pending');
+    const activeWaiting = state.waitingSignals.filter((w) => w.status === 'waiting');
+    const totalCount = pendingApps.length;
+
+    if (totalCount > 0) {
+      badge.textContent = String(totalCount);
+      badge.style.display = 'inline-flex';
+    } else {
+      badge.style.display = 'none';
+    }
+
+    const items = [
+      ...pendingApps.map(
+        (a) =>
+          `<div class="notif-item" data-target="driver-requests"><strong>Driver Request:</strong> ${a.full_name} (${a.body_number || 'New Unit'})<div style="color:var(--muted);font-size:11.5px;margin-top:2px;">Pending admin approval</div></div>`
+      ),
+      ...(activeWaiting.length > 0
+        ? [
+            `<div class="notif-item" data-target="overview"><strong>Waiting Commuters:</strong> ${activeWaiting.length} active signal(s) on map</div>`,
+          ]
+        : []),
+    ];
+
+    list.innerHTML =
+      items.length > 0
+        ? items.join('')
+        : '<div class="notif-item" style="color:var(--muted);cursor:default;">No new notifications.</div>';
+
+    list.querySelectorAll('.notif-item[data-target]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const target = el.getAttribute('data-target');
+        const navBtn = document.querySelector(`.nav-btn[data-section="${target}"]`);
+        if (navBtn) navBtn.click();
+        const dropdown = document.getElementById('notif-dropdown');
+        if (dropdown) dropdown.style.display = 'none';
+      });
+    });
+  }
+
   function renderAll() {
     renderKpis();
     renderMap();
@@ -694,6 +765,7 @@
     renderDriverRequests();
     renderUnits();
     renderRoutes();
+    renderNotifications();
   }
 
   // Navigation switching
@@ -712,7 +784,6 @@
 
   document.getElementById('user-search').addEventListener('input', renderUsers);
   document.getElementById('user-role-filter').addEventListener('change', renderUsers);
-  document.getElementById('refresh-btn').addEventListener('click', loadAllData);
   document.getElementById('admin-route-filter').addEventListener('change', renderMap);
   document.getElementById('admin-map-style').addEventListener('change', (e) => {
     setMapStyle(e.target.value);
@@ -781,11 +852,32 @@
     e.target.reset();
   });
 
-  document.getElementById('sign-out-btn').addEventListener('click', async () => {
+  async function handleSignOut() {
     localStorage.removeItem('jeepnear_admin_demo');
     if (sb) await sb.auth.signOut();
     window.location.href = 'login.html';
-  });
+  }
+
+  document.getElementById('sign-out-btn').addEventListener('click', handleSignOut);
+  const topbarLogoutBtn = document.getElementById('topbar-logout-btn');
+  if (topbarLogoutBtn) {
+    topbarLogoutBtn.addEventListener('click', handleSignOut);
+  }
+
+  const notifBtn = document.getElementById('notif-btn');
+  const notifDropdown = document.getElementById('notif-dropdown');
+  if (notifBtn && notifDropdown) {
+    notifBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = notifDropdown.style.display === 'block';
+      notifDropdown.style.display = isOpen ? 'none' : 'block';
+    });
+    document.addEventListener('click', (e) => {
+      if (!notifDropdown.contains(e.target) && e.target !== notifBtn) {
+        notifDropdown.style.display = 'none';
+      }
+    });
+  }
 
   initMap();
   loadAllData();

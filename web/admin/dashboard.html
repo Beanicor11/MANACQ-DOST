@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JeepNear Admin Dashboard – Bacolod City</title>
+  <link rel="icon" type="image/png" href="assets/jeepney_icon.png" />
   <link rel="stylesheet" href="css/admin.css" />
   <link
     rel="stylesheet"
@@ -17,9 +18,9 @@
 <body>
   <div class="app-layout">
     <aside class="sidebar">
-      <div class="sidebar-brand">
-        <h2>JeepNear Admin</h2>
-        <span id="mode-badge">Bacolod Pilot</span>
+      <div class="sidebar-brand" style="display:flex;align-items:center;gap:10px;">
+        <img src="assets/jeepney_icon.png" alt="JeepNear" style="height:28px;width:auto;display:block;" />
+        <h2 style="margin:0;">JeepNear Admin</h2>
       </div>
       <button class="nav-btn active" data-section="overview">Live Map &amp; Overview</button>
       <button class="nav-btn" data-section="users">User Account Monitor</button>
@@ -37,7 +38,28 @@
           <h1 style="margin:0;font-size:22px;">JeepNear Operations Center</h1>
           <span style="color:var(--muted);font-size:13px;">Bacolod City Real-Time GPS &amp; Account Monitoring</span>
         </div>
-        <button id="refresh-btn" class="btn btn-primary">Refresh Telemetry</button>
+        <div class="topbar-actions">
+          <div class="notif-wrap">
+            <button id="notif-btn" class="icon-btn" type="button" title="Notifications" aria-label="Notifications">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span id="notif-badge" class="notif-badge" style="display:none;">0</span>
+            </button>
+            <div id="notif-dropdown" class="notif-dropdown" style="display:none;">
+              <div class="notif-header">Notifications</div>
+              <div id="notif-list" class="notif-list"></div>
+            </div>
+          </div>
+          <button id="topbar-logout-btn" class="icon-btn icon-btn-danger" type="button" title="Sign Out" aria-label="Sign Out">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div class="kpi-grid">

@@ -5,6 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>JeepNear Admin Portal – Sign In</title>
+  <link rel="icon" type="image/png" href="assets/jeepney_icon.png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -421,12 +422,6 @@
 
           <button class="btn btn-primary" type="submit">Sign In to Admin Portal &rarr;</button>
         </form>
-
-        <div class="divider">or preview system</div>
-
-        <button id="demo-admin-btn" class="btn btn-secondary" type="button">
-          Open Bacolod Pilot Demo Dashboard
-        </button>
       </div>
     </section>
   </div>
@@ -461,11 +456,6 @@
       errBox.style.borderColor = '#a7f3d0';
       errBox.textContent = 'Please contact your JeepNear system administrator to reset your password.';
       errBox.style.display = 'block';
-    });
-
-    document.getElementById('demo-admin-btn').addEventListener('click', () => {
-      localStorage.setItem('jeepnear_admin_demo', 'true');
-      window.location.href = 'dashboard.html';
     });
 
     document.getElementById('admin-login-form').addEventListener('submit', async (e) => {

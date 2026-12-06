@@ -191,6 +191,30 @@ class DriverLocation {
 
   LatLng get point => LatLng(lat, lng);
 
+  DateTime? get waitingUntil => waitingMinutes > 0
+      ? updatedAt.add(Duration(minutes: waitingMinutes))
+      : null;
+
+  Duration get remainingWaitingDuration {
+    final until = waitingUntil;
+    if (until == null) return Duration.zero;
+    final diff = until.difference(DateTime.now());
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  bool get isWaitingCountdownActive => remainingWaitingDuration > Duration.zero;
+
+  bool get isAboutToGo =>
+      isWaitingCountdownActive && remainingWaitingDuration.inSeconds <= 60;
+
+  String get waitingCountdownLabel {
+    final totalSeconds = remainingWaitingDuration.inSeconds;
+    if (totalSeconds <= 0) return '00:00';
+    final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
   DriverLocation copyWith({
     double? lat,
     double? lng,

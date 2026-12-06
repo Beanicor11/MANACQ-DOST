@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:jeepnear/config/admin_web_config.dart';
 import 'package:jeepnear/services/jeepnear_repository.dart';
@@ -10,9 +11,25 @@ import 'package:url_launcher/url_launcher.dart';
 class AdminWebNoticeScreen extends StatelessWidget {
   const AdminWebNoticeScreen({super.key});
 
-  Future<void> _openWebPortal() async {
-    final uri = Uri.parse(AdminWebConfig.adminPortalUrl);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  Future<void> _openWebPortal(BuildContext context) async {
+    final configured = AdminWebConfig.adminPortalUrl;
+    final Uri uri;
+    if (kIsWeb &&
+        configured == 'http://localhost:8080/admin/dashboard.html') {
+      uri = Uri.base.resolve('admin/dashboard.html');
+    } else {
+      uri = Uri.parse(configured);
+    }
+    final ok = await launchUrl(
+      uri,
+      mode: kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication,
+      webOnlyWindowName: kIsWeb ? '_self' : null,
+    );
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open $uri')),
+      );
+    }
   }
 
   @override
@@ -71,7 +88,7 @@ class AdminWebNoticeScreen extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: _openWebPortal,
+                      onPressed: () => _openWebPortal(context),
                       icon: const Icon(Icons.open_in_browser_rounded),
                       label: const Text('Open Admin Web Portal'),
                     ),

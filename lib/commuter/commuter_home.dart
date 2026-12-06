@@ -30,6 +30,7 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
   bool _fullMapMode = false;
   StreamSubscription<Position>? _gpsSub;
   Timer? _autoBoardTimer;
+  Timer? _countdownTimer;
   DateTime? _nearJeepSince;
   String? _nearJeepDriverId;
 
@@ -41,12 +42,22 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
       const Duration(seconds: 5),
       (_) => _checkAutoBoarding(),
     );
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final hasActiveCountdown = JeepNearRepository.instance.activeDrivers.any(
+        (d) => d.waitingMinutes > 0,
+      );
+      if (hasActiveCountdown) {
+        setState(() {});
+      }
+    });
   }
 
   @override
   void dispose() {
     _gpsSub?.cancel();
     _autoBoardTimer?.cancel();
+    _countdownTimer?.cancel();
     super.dispose();
   }
 
@@ -688,8 +699,8 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                                       d.point,
                                       stops: repo.stops,
                                     ),
-                                    subtitle: d.waitingMinutes > 0
-                                        ? '${d.bodyNumber ?? 'Jeepney'} • ${_seatLabel(d.seatStatus, d.availableSeats)} • Waiting ${d.waitingMinutes}m'
+                                    subtitle: d.isWaitingCountdownActive
+                                        ? '${d.bodyNumber ?? 'Jeepney'} • ${_seatLabel(d.seatStatus, d.availableSeats)} • ${d.isAboutToGo ? 'About to go! ${d.waitingCountdownLabel}' : 'Waiting ${d.waitingCountdownLabel} left'}'
                                         : '${d.bodyNumber ?? 'Jeepney'} • ${_seatLabel(d.seatStatus, d.availableSeats)}',
                                   ),
                                 ),
@@ -882,11 +893,13 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                 );
                 final isAtStop = stopDist < 150;
                 final statusText = isAtStop
-                    ? (d.waitingMinutes > 0
-                        ? 'At stop • Waiting ${d.waitingMinutes} min'
+                    ? (d.isWaitingCountdownActive
+                        ? (d.isAboutToGo
+                            ? 'At stop • About to go! ${d.waitingCountdownLabel} left'
+                            : 'At stop • Waiting ${d.waitingCountdownLabel} left')
                         : 'At stop now')
-                    : (d.waitingMinutes > 0
-                        ? 'Arrives in ~$stopEta min • Driver waiting ${d.waitingMinutes}m'
+                    : (d.isWaitingCountdownActive
+                        ? 'Arrives in ~$stopEta min • Waiting ${d.waitingCountdownLabel} left'
                         : 'Arrives in ~$stopEta min (${formatDistance(stopDist)})');
 
                 return Container(
@@ -1090,11 +1103,15 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                                       fontSize: 12,
                                     ),
                                   ),
-                                  if (d.waitingMinutes > 0)
+                                  if (d.isWaitingCountdownActive)
                                     Text(
-                                      'Driver waiting: ${d.waitingMinutes} min',
-                                      style: const TextStyle(
-                                        color: AppColors.accent,
+                                      d.isAboutToGo
+                                          ? 'About to go! ${d.waitingCountdownLabel} left'
+                                          : 'Waiting • ${d.waitingCountdownLabel} left',
+                                      style: TextStyle(
+                                        color: d.isAboutToGo
+                                            ? AppColors.danger
+                                            : AppColors.accent,
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w600,
                                       ),
