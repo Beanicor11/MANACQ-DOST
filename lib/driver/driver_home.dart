@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -25,6 +26,7 @@ class _DriverHomePageState extends State<DriverHomePage> {
   int _waitingMinutes = 0;
   String? _assignedRouteId;
   LatLng _driverPosition = const LatLng(10.6915, 122.9571);
+  double _driverHeading = 0;
   double _currentZoom = 13.8;
   bool _showMyLocationBubble = false;
   DesignatedStop? _selectedStop;
@@ -89,8 +91,15 @@ class _DriverHomePageState extends State<DriverHomePage> {
           ),
         ).listen((pos) {
           if (!mounted) return;
+          final nextPos = LatLng(pos.latitude, pos.longitude);
+          final nextHeading = (pos.heading >= 0 && pos.speed > 0.5)
+              ? pos.heading
+              : (haversineMeters(_driverPosition, nextPos) >= 1.5
+                    ? bearingDegrees(_driverPosition, nextPos)
+                    : _driverHeading);
           setState(() {
-            _driverPosition = LatLng(pos.latitude, pos.longitude);
+            _driverPosition = nextPos;
+            _driverHeading = nextHeading;
           });
           JeepNearRepository.instance.updateDriverLocation(
             lat: pos.latitude,
@@ -99,6 +108,7 @@ class _DriverHomePageState extends State<DriverHomePage> {
             seatStatus: _seatStatus,
             routeId: _assignedRouteId,
             speedKph: (pos.speed * 3.6).clamp(0, 80),
+            heading: nextHeading,
             waitingMinutes: _waitingMinutes,
           );
         });
@@ -115,7 +125,13 @@ class _DriverHomePageState extends State<DriverHomePage> {
 
     _simIndex = (_simIndex + 1) % route.waypoints.length;
     final nextPoint = route.waypoints[_simIndex];
-    setState(() => _driverPosition = nextPoint);
+    final nextHeading = haversineMeters(_driverPosition, nextPoint) >= 1.0
+        ? bearingDegrees(_driverPosition, nextPoint)
+        : _driverHeading;
+    setState(() {
+      _driverPosition = nextPoint;
+      _driverHeading = nextHeading;
+    });
     _mapController.move(nextPoint, 14.5);
 
     await repo.updateDriverLocation(
@@ -124,6 +140,7 @@ class _DriverHomePageState extends State<DriverHomePage> {
       isOnDuty: _isOnDuty,
       seatStatus: _seatStatus,
       routeId: _assignedRouteId,
+      heading: nextHeading,
       waitingMinutes: _waitingMinutes,
     );
   }
@@ -418,6 +435,9 @@ class _DriverHomePageState extends State<DriverHomePage> {
                   options: MapOptions(
                     initialCenter: _driverPosition,
                     initialZoom: 13.8,
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                    ),
                     onPositionChanged: (camera, _) {
                       if ((camera.zoom - _currentZoom).abs() > 0.15) {
                         setState(() => _currentZoom = camera.zoom);
@@ -439,22 +459,22 @@ class _DriverHomePageState extends State<DriverHomePage> {
                         polylines: [
                           Polyline(
                             points: route.waypoints,
-                            strokeWidth: 8.5,
-                            borderStrokeWidth: 2.0,
-                            borderColor: Colors.white.withValues(alpha: 0.9),
+                            strokeWidth: 10.0,
+                            borderStrokeWidth: 2.5,
+                            borderColor: Colors.white.withValues(alpha: 0.95),
                             strokeCap: StrokeCap.round,
                             strokeJoin: StrokeJoin.round,
-                            color: route.color,
+                            color: const Color(0xFF00ACC1),
                           ),
                           if (route.returnWaypoints.isNotEmpty)
                             Polyline(
                               points: route.returnWaypoints,
-                              strokeWidth: 8.5,
-                              borderStrokeWidth: 2.0,
-                              borderColor: Colors.white.withValues(alpha: 0.9),
+                              strokeWidth: 10.0,
+                              borderStrokeWidth: 2.5,
+                              borderColor: Colors.white.withValues(alpha: 0.95),
                               strokeCap: StrokeCap.round,
                               strokeJoin: StrokeJoin.round,
-                              color: route.color,
+                              color: const Color(0xFF00ACC1),
                             ),
                         ],
                       ),
@@ -522,12 +542,12 @@ class _DriverHomePageState extends State<DriverHomePage> {
                                 size: 28,
                               ),
                             ),
-                        // Driver's own live marker (compact when zoomed in, centered on road)
+                        // Driver's own live marker (centered on road, stays readable on zoom)
                         ...() {
-                          final jeepW = (38.0 - (_currentZoom - 13.5) * 2.5)
-                              .clamp(22.0, 40.0);
-                          final jeepH = jeepW * 0.6;
-                          final ringSize = jeepW + 10.0;
+                          final jeepH = (38.0 + (_currentZoom - 13.5) * 1.5)
+                              .clamp(34.0, 48.0);
+                          final jeepW = jeepH * 0.55;
+                          final ringSize = jeepH + 8.0;
                           return [
                             Marker(
                               point: _driverPosition,
@@ -546,20 +566,26 @@ class _DriverHomePageState extends State<DriverHomePage> {
                                         duration: const Duration(
                                           milliseconds: 700,
                                         ),
-                                        child: Image.asset(
-                                          'assets/images/jeepney_icon.png',
-                                          width: jeepW,
-                                          height: jeepH,
-                                          fit: BoxFit.contain,
+                                        child: Transform.rotate(
+                                          angle: _driverHeading * math.pi / 180.0,
+                                          child: Image.asset(
+                                            'assets/images/jeepney_3d_icon.png',
+                                            width: jeepW,
+                                            height: jeepH,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       )
                                     : Opacity(
                                         opacity: 0.55,
-                                        child: Image.asset(
-                                          'assets/images/jeepney_icon.png',
-                                          width: jeepW,
-                                          height: jeepH,
-                                          fit: BoxFit.contain,
+                                        child: Transform.rotate(
+                                          angle: _driverHeading * math.pi / 180.0,
+                                          child: Image.asset(
+                                            'assets/images/jeepney_3d_icon.png',
+                                            width: jeepW,
+                                            height: jeepH,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       ),
                               ),
@@ -624,6 +650,21 @@ class _DriverHomePageState extends State<DriverHomePage> {
                       ),
                   ],
                 ),
+                    Positioned(
+                      top: 14,
+                      right: 14,
+                      child: FloatingActionButton.small(
+                        heroTag: 'driver_reset_view_btn',
+                        tooltip: 'Back to original map view',
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.primary,
+                        onPressed: () {
+                          _mapController.move(_driverPosition, 13.8);
+                          _mapController.rotate(0);
+                        },
+                        child: const Icon(Icons.center_focus_strong_rounded),
+                      ),
+                    ),
                     Positioned(
                       bottom: 14,
                       right: 14,

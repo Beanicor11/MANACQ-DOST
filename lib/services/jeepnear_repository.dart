@@ -498,6 +498,7 @@ class JeepNearRepository extends ChangeNotifier {
     required String seatStatus,
     String? routeId,
     double speedKph = 24,
+    double? heading,
     int availableSeats = 12,
     int waitingMinutes = 0,
   }) async {
@@ -505,6 +506,13 @@ class JeepNearRepository extends ChangeNotifier {
     if (user == null) return;
     final unit = unitForDriver(user.id);
     final effectiveRouteId = routeId ?? unit?.routeId ?? _routes.firstOrNull?.id;
+    final idx = _driverLocations.indexWhere((d) => d.driverId == user.id);
+    final nextPoint = LatLng(lat, lng);
+    final prev = idx >= 0 ? _driverLocations[idx] : null;
+    final effectiveHeading = heading ??
+        (prev != null && haversineMeters(prev.point, nextPoint) >= 1.5
+            ? bearingDegrees(prev.point, nextPoint)
+            : (prev?.heading ?? 0));
 
     if (SupabaseConfig.isConfigured) {
       await Supabase.instance.client.from('driver_locations').upsert({
@@ -513,6 +521,7 @@ class JeepNearRepository extends ChangeNotifier {
         'route_id': effectiveRouteId,
         'lat': lat,
         'lng': lng,
+        'heading': effectiveHeading,
         'speed_kph': speedKph,
         'is_on_duty': isOnDuty,
         'seat_status': seatStatus,
@@ -524,13 +533,13 @@ class JeepNearRepository extends ChangeNotifier {
       return;
     }
 
-    final idx = _driverLocations.indexWhere((d) => d.driverId == user.id);
     final updated = DriverLocation(
       driverId: user.id,
       unitId: unit?.id ?? 'unit-1',
       routeId: effectiveRouteId,
       lat: lat,
       lng: lng,
+      heading: effectiveHeading,
       speedKph: speedKph,
       isOnDuty: isOnDuty,
       seatStatus: seatStatus,
@@ -1290,9 +1299,13 @@ class JeepNearRepository extends ChangeNotifier {
         _demoWaypointIndex[d.driverId] = nextIdx;
 
         final target = route.waypoints[nextIdx];
+        final nextHeading = haversineMeters(d.point, target) >= 1.0
+            ? bearingDegrees(d.point, target)
+            : d.heading;
         _driverLocations[i] = d.copyWith(
           lat: target.latitude,
           lng: target.longitude,
+          heading: nextHeading,
           updatedAt: DateTime.now(),
         );
       }

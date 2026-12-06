@@ -105,6 +105,16 @@ class _LoginScreenState extends State<LoginScreen>
     super.dispose();
   }
 
+  void _skipArrivalAnimation() {
+    if (_showLoginCard || _isExiting) return;
+    _cardRevealTimer?.cancel();
+    _arriveController.value = 1.0;
+    setState(() {
+      _showBannerText = true;
+      _showLoginCard = true;
+    });
+  }
+
   void _playExitAndComplete() {
     if (!mounted || _isExiting) return;
     setState(() => _isExiting = true);
@@ -285,8 +295,11 @@ class _LoginScreenState extends State<LoginScreen>
 
     final screenWidth = MediaQuery.sizeOf(context).width;
 
-    return Scaffold(
-      body: Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _showLoginCard ? null : _skipArrivalAnimation,
+      child: Scaffold(
+        body: Container(
         width: double.infinity,
         height: double.infinity,
         decoration: const BoxDecoration(
@@ -409,15 +422,6 @@ class _LoginScreenState extends State<LoginScreen>
                                             TextStyle(color: Color(0xFFFACC15)),
                                       ),
                                     ],
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Bacolod City Real-Time Jeepney Monitor',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 13.5,
                                   ),
                                 ),
                               ],
@@ -862,6 +866,7 @@ class _LoginScreenState extends State<LoginScreen>
           ),
         ),
       ),
+    ),
     ),
   );
   }

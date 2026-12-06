@@ -367,6 +367,19 @@ double haversineMeters(LatLng a, LatLng b) {
 
 double _toRadians(double deg) => deg * math.pi / 180.0;
 
+/// Returns the forward compass bearing in degrees [0, 360) from [from] to [to],
+/// where 0° is North, 90° is East, 180° is South, and 270° is West.
+double bearingDegrees(LatLng from, LatLng to) {
+  final lat1 = _toRadians(from.latitude);
+  final lat2 = _toRadians(to.latitude);
+  final dLng = _toRadians(to.longitude - from.longitude);
+  final y = math.sin(dLng) * math.cos(lat2);
+  final x = math.cos(lat1) * math.sin(lat2) -
+      math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
+  final deg = math.atan2(y, x) * 180.0 / math.pi;
+  return (deg + 360.0) % 360.0;
+}
+
 String formatDistance(double meters) {
   if (meters < 1000) {
     return '${meters.round()} m';

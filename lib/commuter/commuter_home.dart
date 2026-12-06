@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -463,6 +464,9 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                   options: MapOptions(
                     initialCenter: _myLocation,
                     initialZoom: 13.8,
+                    interactionOptions: const InteractionOptions(
+                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                    ),
                     onPositionChanged: (camera, _) {
                       if ((camera.zoom - _currentZoom).abs() > 0.15) {
                         setState(() => _currentZoom = camera.zoom);
@@ -488,7 +492,7 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                     ] else if (_mapStyle == 'streets')
                       TileLayer(
                         urlTemplate:
-                            'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
                         userAgentPackageName: 'com.jeepnear.bacolod',
                       )
                     else
@@ -497,7 +501,7 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName: 'com.jeepnear.bacolod',
                       ),
-                    // Route polylines (thick, rounded road lines for both directions)
+                    // Route polylines (thick, solid teal/cyan road lines ahead of and behind vehicles)
                     PolylineLayer(
                       polylines: [
                         for (final r in routes)
@@ -505,24 +509,24 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                               _selectedRouteId == r.id) ...[
                             Polyline(
                               points: r.waypoints,
-                              strokeWidth: 8.5,
-                              borderStrokeWidth: 2.0,
-                              borderColor: Colors.white.withValues(alpha: 0.9),
+                              strokeWidth: 10.0,
+                              borderStrokeWidth: 2.5,
+                              borderColor: Colors.white.withValues(alpha: 0.95),
                               strokeCap: StrokeCap.round,
                               strokeJoin: StrokeJoin.round,
-                              color: r.color.withValues(alpha: 0.92),
+                              color: const Color(0xFF00ACC1),
                             ),
                             if (r.returnWaypoints.isNotEmpty)
                               Polyline(
                                 points: r.returnWaypoints,
-                                strokeWidth: 8.5,
-                                borderStrokeWidth: 2.0,
+                                strokeWidth: 10.0,
+                                borderStrokeWidth: 2.5,
                                 borderColor: Colors.white.withValues(
-                                  alpha: 0.9,
+                                  alpha: 0.95,
                                 ),
                                 strokeCap: StrokeCap.round,
                                 strokeJoin: StrokeJoin.round,
-                                color: r.color.withValues(alpha: 0.92),
+                                color: const Color(0xFF00ACC1),
                               ),
                           ],
                       ],
@@ -586,13 +590,13 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                             ),
                           ),
                         ),
-                        // Live jeepney markers (centered on road, compact when zoomed in)
+                        // Live jeepney markers (centered on road, stays readable on zoom)
                         for (final d in visibleDrivers)
                           ...() {
-                            final jeepW = (38.0 - (_currentZoom - 13.5) * 2.5)
-                                .clamp(22.0, 40.0);
-                            final jeepH = jeepW * 0.6;
-                            final ringSize = jeepW + 10.0;
+                            final jeepH = (38.0 + (_currentZoom - 13.5) * 1.5)
+                                .clamp(34.0, 48.0);
+                            final jeepW = jeepH * 0.55;
+                            final ringSize = jeepH + 8.0;
                             return [
                               Marker(
                                 point: d.point,
@@ -616,11 +620,14 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                                         duration: const Duration(
                                           milliseconds: 700,
                                         ),
-                                        child: Image.asset(
-                                          'assets/images/jeepney_icon.png',
-                                          width: jeepW,
-                                          height: jeepH,
-                                          fit: BoxFit.contain,
+                                        child: Transform.rotate(
+                                          angle: d.heading * math.pi / 180.0,
+                                          child: Image.asset(
+                                            'assets/images/jeepney_3d_icon.png',
+                                            width: jeepW,
+                                            height: jeepH,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       ),
                                       Positioned(
@@ -717,6 +724,21 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                               ? 'Cancel Waiting'
                               : "I'm Waiting Here",
                         ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 14,
+                      right: 14,
+                      child: FloatingActionButton.small(
+                        heroTag: 'commuter_reset_view_btn',
+                        tooltip: 'Back to original map view',
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.primary,
+                        onPressed: () {
+                          _mapController.move(_myLocation, 13.8);
+                          _mapController.rotate(0);
+                        },
+                        child: const Icon(Icons.center_focus_strong_rounded),
                       ),
                     ),
                     Positioned(
@@ -1039,9 +1061,12 @@ class _CommuterHomePageState extends State<CommuterHomePage> {
                                     .withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Icon(
-                                Icons.directions_bus_rounded,
-                                color: route?.color ?? AppColors.primary,
+                              child: Padding(
+                                padding: const EdgeInsets.all(5),
+                                child: Image.asset(
+                                  'assets/images/jeepney_icon.png',
+                                  fit: BoxFit.contain,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),
